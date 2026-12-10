@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Token Due-Diligence Agent — Solana token reports, grounded in CoinGecko + on-chain data</title>
+<style>
+  :root { --bg:#0b0f17; --panel:#121826; --panel2:#0f1524; --line:#1f2a44; --text:#e6edf7; --muted:#8b98b0; --green:#22c55e; --yellow:#eab308; --orange:#f97316; --red:#ef4444; --accent:#38bdf8; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; line-height:1.5; }
+  .wrap { max-width:980px; margin:0 auto; padding:28px 18px 60px; }
+  h1 { font-size:28px; margin:0 0 4px; letter-spacing:-.5px; }
+  h1 span { color:var(--accent); }
+  .sub { color:var(--muted); margin:0 0 22px; max-width:720px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:18px 20px; margin:16px 0; }
+  .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+  input[type=text] { flex:1; min-width:260px; background:var(--panel2); border:1px solid var(--line); color:var(--text); border-radius:10px; padding:12px 14px; font-size:15px; font-family:ui-monospace,Menlo,monospace; }
+  input[type=text]:focus { outline:2px solid var(--accent); border-color:transparent; }
+  button { background:var(--accent); color:#04121f; border:0; border-radius:10px; padding:12px 20px; font-size:15px; font-weight:700; cursor:pointer; }
+  button:disabled { opacity:.55; cursor:wait; }
+  .chip { display:inline-block; background:var(--panel2); border:1px solid var(--line); color:var(--muted); border-radius:999px; padding:5px 12px; font-size:13px; margin:4px 6px 0 0; cursor:pointer; }
+  .chip:hover { color:var(--text); border-color:var(--accent); }
+  .muted { color:var(--muted); font-size:13px; }
+  .hidden { display:none !important; }
+  /* score */
+  .scoregrid { display:grid; grid-template-columns:190px 1fr; gap:20px; align-items:center; }
+  @media (max-width:640px){ .scoregrid { grid-template-columns:1fr; } }
+  .dial { width:180px; height:180px; margin:0 auto; position:relative; }
+  .dial svg { width:100%; height:100%; transform:rotate(-90deg); }
+  .dial .num { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; }
+  .dial .num b { font-size:44px; line-height:1; }
+  .dial .num span { font-size:13px; color:var(--muted); }
+  .verdict { font-size:22px; font-weight:800; margin:0 0 6px; }
+  .flags { list-style:none; margin:10px 0 0; padding:0; }
+  .flags li { padding:9px 12px; border-radius:9px; margin:7px 0; font-size:14px; background:var(--panel2); border-left:4px solid var(--muted); }
+  .flags li.critical { border-left-color:var(--red); }
+  .flags li.warning { border-left-color:var(--orange); }
+  .flags li.info { border-left-color:var(--accent); }
+  .flags li b { display:block; font-size:12px; text-transform:uppercase; letter-spacing:.5px; opacity:.8; }
+  /* tables */
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th, td { text-align:left; padding:9px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.5px; }
+  td.val { font-family:ui-monospace,Menlo,monospace; overflow-wrap:anywhere; }
+  .src { color:var(--muted); font-size:12px; }
+  .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:10px; margin-top:14px; }
+  .kpi { background:var(--panel2); border:1px solid var(--line); border-radius:10px; padding:10px 12px; }
+  .kpi .k { font-size:12px; color:var(--muted); text-transform:uppercase; letter-spacing:.5px; }
+  .kpi .v { font-size:17px; font-weight:700; font-family:ui-monospace,Menlo,monospace; }
+  .tokenhead { display:flex; gap:14px; align-items:center; flex-wrap:wrap; }
+  .tokenhead img { width:56px; height:56px; border-radius:50%; background:#1a2338; object-fit:cover; }
+  .tokenhead .name { font-size:22px; font-weight:800; }
+  .tokenhead .sym { color:var(--muted); }
+  .mono { font-family:ui-monospace,Menlo,monospace; font-size:13px; word-break:break-all; }
+  a { color:var(--accent); }
+  .ok { color:var(--green); } .warn { color:var(--orange); } .bad { color:var(--red); }
+  details { margin-top:8px; }
+  details summary { cursor:pointer; color:var(--muted); font-size:13px; }
+  pre { background:#05080f; border:1px solid var(--line); border-radius:10px; padding:12px; overflow:auto; font-size:12px; max-height:420px; }
+  footer { color:var(--muted); font-size:13px; margin-top:28px; border-top:1px solid var(--line); padding-top:16px; }
+  .howto ol { margin:8px 0 0; padding-left:20px; color:var(--muted); font-size:14px; }
+  .howto ol b { color:var(--text); }
+  #status { min-height:20px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Token Due-Diligence Agent <span>· Solana</span></h1>
+  <p class="sub">Paste a Solana token mint address. The agent pulls live market data from the <b>CoinGecko API</b> and reads the mint account + holders straight from the <b>Solana blockchain</b>, then scores the token on a transparent checklist. Every number in the report names its source — nothing is invented.</p>
+
+  <div class="card">
+    <div class="row">
+      <input id="mint" type="text" placeholder="Solana mint address, e.g. DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263" autocomplete="off" spellcheck="false">
+      <button id="go" onclick="analyze()">Analyze token</button>
+    </div>
+    <div id="status" class="muted" style="margin-top:10px"></div>
+    <div style="margin-top:6px"><span class="muted">Try:</span> <span id="examples"></span></div>
+  </div>
+
+  <div id="loading" class="card hidden"><b>Analyzing…</b><div class="muted">Fetching CoinGecko market data + Solana on-chain data (usually 5–20s on the free tier).</div></div>
+  <div id="error" class="card hidden" style="border-color:var(--red)"></div>
+
+  <div id="report" class="hidden">
+    <div class="card">
+      <div class="tokenhead">
+        <img id="t-img" alt="" referrerpolicy="no-referrer">
+        <div>
+          <div class="name"><span id="t-name"></span> <span class="sym" id="t-sym"></span></div>
+          <div class="mono muted" id="t-mint"></div>
+          <div class="muted" id="t-fetched"></div>
+        </div>
+      </div>
+      <div class="kpis">
+        <div class="kpi"><div class="k">Price (USD)</div><div class="v" id="k-price"></div></div>
+        <div class="kpi"><div class="k">Market cap</div><div class="v" id="k-mcap"></div></div>
+        <div class="kpi"><div class="k">FDV</div><div class="v" id="k-fdv"></div></div>
+        <div class="kpi"><div class="k">24h volume</div><div class="v" id="k-vol"></div></div>
+        <div class="kpi"><div class="k">Liquidity (top pool)</div><div class="v" id="k-liq"></div></div>
+        <div class="kpi"><div class="k">Supply (on-chain)</div><div class="v" id="k-supply"></div></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="scoregrid">
+        <div class="dial">
+          <svg viewBox="0 0 180 180"><circle cx="90" cy="90" r="78" fill="none" stroke="#1f2a44" stroke-width="14"/><circle id="dial-arc" cx="90" cy="90" r="78" fill="none" stroke="#22c55e" stroke-width="14" stroke-linecap="round" stroke-dasharray="490" stroke-dashoffset="490"/></svg>
+          <div class="num"><b id="score-num">–</b><span>risk score / 100</span></div>
+        </div>
+        <div>
+          <p class="verdict" id="verdict"></p>
+          <p class="muted" id="verdict-sub" style="margin:0"></p>
+          <ul class="flags" id="flags"></ul>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2 style="margin:0 0 6px;font-size:18px">Checklist — every metric, with its source</h2>
+      <table><thead><tr><th>Check</th><th>Value</th><th>What it means</th><th>Source</th></tr></thead><tbody id="metrics"></tbody></table>
+    </div>
+
+    <div class="card" id="holders-card">
+      <h2 style="margin:0 0 6px;font-size:18px">Top holders (on-chain)</h2>
+      <div id="holders"></div>
+    </div>
+
+    <div class="card">
+      <h2 style="margin:0 0 6px;font-size:18px">DEX pools (CoinGecko)</h2>
+      <table><thead><tr><th>Pool</th><th>DEX</th><th>Price USD</th><th>Liquidity</th><th>24h vol</th><th>24h change</th><th>Created</th></tr></thead><tbody id="pools"></tbody></table>
+    </div>
+
+    <div class="card">
+      <h2 style="margin:0 0 6px;font-size:18px">Data sources used</h2>
+      <div id="sources" class="muted"></div>
+      <div id="warnings" style="margin-top:8px"></div>
+      <details><summary>Raw report (JSON)</summary><pre id="raw"></pre></details>
+      <p class="muted" id="disclaimer" style="margin-top:10px"></p>
+    </div>
+  </div>
+
+  <div class="card howto">
+    <h2 style="margin:0;font-size:18px">How the score works</h2>
+    <ol>
+      <li><b>Mint &amp; freeze authority</b> — read from the SPL mint account on Solana. A live mint authority means the team can print more tokens; a live freeze authority means accounts can be frozen. These dominate the score.</li>
+      <li><b>Holder concentration</b> — top-1 and top-10 shares from <span class="mono">getTokenLargestAccounts</span>. A single wallet over 50% of supply is a critical flag.</li>
+      <li><b>Liquidity, pool age, price action, volume</b> — from CoinGecko's on-chain token + pool endpoints (top pool reserve, pool creation date, 24h price change, buy/sell split).</li>
+      <li><b>FDV vs market cap</b> — a high ratio means most supply is not circulating yet and can dilute holders.</li>
+    </ol>
+    <p class="muted">The score is a transparent checklist, not financial advice. Each rule that fires is listed with the exact value behind it, so you can disagree with the weighting and still use the raw numbers.</p>
+  </div>
+
+  <footer>
+    Market data by <a href="https://www.coingecko.com/" target="_blank" rel="noopener">CoinGecko</a> (CoinGecko Onchain API / GeckoTerminal, public tier — no key required; a key raises the rate limit). On-chain data via public Solana JSON-RPC. Built for the <b>Long Tail: a CoinGecko API Hackathon on Solana</b> (Superteam Earn). Source: this repo.
+  </footer>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const fmtUsd = (n) => n == null ? "n/a" : (n >= 1e9 ? "$" + (n/1e9).toFixed(2) + "B" : n >= 1e6 ? "$" + (n/1e6).toFixed(2) + "M" : n >= 1e3 ? "$" + (n/1e3).toFixed(2) + "K" : n >= 1 ? "$" + n.toFixed(2) : "$" + n.toFixed(6));
+const fmtNum = (n) => n == null ? "n/a" : Number(n).toLocaleString("en-US", {maximumFractionDigits: 2});
+const fmtCompact = (n) => n == null ? "n/a" : n >= 1e12 ? (n/1e12).toFixed(2) + "T" : n >= 1e9 ? (n/1e9).toFixed(2) + "B" : n >= 1e6 ? (n/1e6).toFixed(2) + "M" : n >= 1e3 ? (n/1e3).toFixed(1) + "K" : String(Math.round(n));
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+async function loadExamples() {
+  try {
+    const r = await fetch("/api/examples");
+    const j = await r.json();
+    $("examples").innerHTML = j.examples.map(e =>
+      `<span class="chip" onclick="pick('${e.mint}')">${esc(e.label.split(" — ")[0])}</span>`).join("");
+  } catch (e) { /* examples are optional */ }
+}
+function pick(mint) { $("mint").value = mint; analyze(); }
+
+async function analyze() {
+  const mint = $("mint").value.trim();
+  if (!mint) { $("status").textContent = "Paste a Solana mint address first."; return; }
+  $("error").classList.add("hidden");
+  $("report").classList.add("hidden");
+  $("loading").classList.remove("hidden");
+  $("go").disabled = true;
+  $("status").textContent = "Querying CoinGecko + Solana…";
+  try {
+    const r = await fetch("/api/analyze?mint=" + encodeURIComponent(mint));
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.detail || j.error || ("HTTP " + r.status));
+    render(j);
+    history.replaceState(null, "", "?mint=" + encodeURIComponent(mint));
+  } catch (e) {
+    $("error").classList.remove("hidden");
+    $("error").innerHTML = "<b>Analysis failed.</b><br><span class='muted'>" + esc(e.message) + "</span>";
+  } finally {
+    $("loading").classList.add("hidden");
+    $("go").disabled = false;
+    $("status").textContent = "";
+  }
+}
+
+function render(j) {
+  $("report").classList.remove("hidden");
+  const t = j.token;
+  $("t-img").src = t.imageUrl || "";
+  $("t-img").style.visibility = t.imageUrl ? "visible" : "hidden";
+  $("t-name").textContent = t.name || "Unknown token";
+  $("t-sym").textContent = t.symbol ? "(" + t.symbol + ")" : "";
+  $("t-mint").textContent = j.mint;
+  $("t-fetched").textContent = "Fetched " + new Date(j.fetchedAt).toLocaleString() + (j.cacheHit ? " · cached (5 min TTL)" : "") + " · " + j.tookMs + " ms";
+  $("k-price").textContent = t.priceUsd != null ? (t.priceUsd >= 1 ? "$" + t.priceUsd.toFixed(4) : "$" + t.priceUsd.toPrecision(4)) : "n/a";
+  $("k-mcap").textContent = fmtUsd(t.marketCapUsd);
+  $("k-fdv").textContent = fmtUsd(t.fdvUsd);
+  $("k-vol").textContent = fmtUsd(t.volumeUsd24h);
+  const topPool = j.pools && j.pools[0];
+  $("k-liq").textContent = fmtUsd(topPool ? topPool.reserveUsd : t.totalReserveUsd);
+  $("k-supply").textContent = fmtCompact(j.onchain.supply);
+
+  $("score-num").textContent = j.score;
+  const arc = $("dial-arc");
+  arc.setAttribute("stroke", j.verdict.color);
+  arc.setAttribute("stroke-dashoffset", String(490 * (1 - j.score / 100)));
+  $("verdict").textContent = j.verdict.label + " — " + j.score + "/100";
+  $("verdict").style.color = j.verdict.color;
+  $("verdict-sub").textContent = j.summary.critical + " critical flag(s) · " + j.summary.warnings + " warning(s) · " + j.summary.checksRun + " checks run.";
+  $("flags").innerHTML = j.flags.length
+    ? j.flags.map(f => `<li class="${f.level}"><b>${f.level}</b>${esc(f.text)}${f.value ? ` <span class="mono">${esc(f.value)}</span>` : ""}</li>`).join("")
+    : `<li class="info"><b>clean</b>No red flags fired on the checks that could run.</li>`;
+
+  $("metrics").innerHTML = j.metrics.map(m =>
+    `<tr><td><b>${esc(m.name)}</b></td><td class="val">${esc(m.value)}</td><td>${esc(m.detail)}</td><td class="src">${esc(m.source)}</td></tr>`).join("");
+
+  if (j.holders && j.holders.accounts && j.holders.accounts.length) {
+    $("holders").innerHTML = `<table><thead><tr><th>#</th><th>Account</th><th>Amount</th><th>Share of supply</th></tr></thead><tbody>` +
+      j.holders.accounts.map((a, i) => `<tr><td>${i + 1}</td><td class="mono">${esc(a.address)}</td><td class="val">${fmtNum(a.amount)}</td><td class="val">${a.sharePct != null ? a.sharePct.toFixed(2) + "%" : "n/a"}</td></tr>`).join("") +
+      `</tbody></table><p class="muted">Top-1: ${j.holders.top1SharePct != null ? j.holders.top1SharePct.toFixed(2) + "%" : "n/a"} · Top-10: ${j.holders.top10SharePct != null ? j.holders.top10SharePct.toFixed(2) + "%" : "n/a"}</p>`;
+  } else {
+    $("holders").innerHTML = `<p class="muted">Holder data unavailable for this report — the public Solana RPC rate-limited <span class="mono">getTokenLargestAccounts</span>. The score was computed without holder concentration and the report says so instead of guessing.</p>`;
+  }
+
+  $("pools").innerHTML = (j.pools || []).map(p =>
+    `<tr><td><b>${esc(p.name || p.address)}</b><br><span class="mono muted">${esc(p.address.slice(0, 12))}…</span></td><td>${esc(p.dex || "—")}</td><td class="val">${p.priceUsd != null ? "$" + p.priceUsd.toPrecision(4) : "n/a"}</td><td class="val">${fmtUsd(p.reserveUsd)}</td><td class="val">${fmtUsd(p.volumeUsd24h)}</td><td class="val">${p.priceChange && p.priceChange.h24 != null ? Number(p.priceChange.h24).toFixed(2) + "%" : "n/a"}</td><td>${p.poolCreatedAt ? esc(p.poolCreatedAt.slice(0, 10)) : "n/a"}</td></tr>`).join("") ||
+    `<tr><td colspan="7" class="muted">No pools found.</td></tr>`;
+
+  $("sources").innerHTML = (j.sources || []).map(s =>
+    `<div>· <b>${esc(s.label)}</b> — <span class="mono">${esc(s.endpoint)}</span>${s.note ? ` <span class="warn">(${esc(s.note)})</span>` : ""}</div>`).join("");
+  $("warnings").innerHTML = (j.warnings || []).map(w => `<div class="warn">⚠ ${esc(w)}</div>`).join("");
+  $("raw").textContent = JSON.stringify(j, null, 2);
+  $("disclaimer").textContent = j.disclaimer || "";
+  window.scrollTo({ top: $("report").offsetTop - 10, behavior: "smooth" });
+}
+
+$("mint").addEventListener("keydown", (e) => { if (e.key === "Enter") analyze(); });
+loadExamples();
+const q = new URLSearchParams(location.search).get("mint");
+if (q) { $("mint").value = q; analyze(); }
+</script>
+</body>
+</html>
